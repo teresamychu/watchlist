@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suggestions - Watchlist</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="min-h-screen bg-base-200">
+    <div class="navbar bg-base-100 shadow-lg mb-6">
+        <div class="flex-1">
+            <a class="btn btn-ghost text-xl">🎬 Watchlist</a>
+        </div>
+        <div class="flex-none gap-2">
+            <ul class="menu menu-horizontal px-1">
+                <li><a href="/" class="btn btn-ghost btn-sm mx-1">To Watch</a></li>
+                <li><a href="/watched" class="btn btn-ghost btn-sm mx-1">Watched</a></li>
+                <li><a href="/suggestions" class="btn btn-secondary btn-sm mx-1">Suggestions</a></li>
+            </ul>
+            <div class="dropdown dropdown-end">
+                <label tabindex="0" class="btn btn-ghost btn-sm gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                    <span id="current-user-name">{{if .CurrentUser}}{{.CurrentUser.Name}}{{else}}Default{{end}}</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                </label>
+                <ul tabindex="0" class="dropdown-content z-[100] menu p-2 shadow-lg bg-base-100 rounded-box w-52 mt-2">
+                    {{range .Users}}
+                    <li>
+                        <a class="user-switch-btn {{if eq .ID $.CurrentUser.ID}}active{{end}}" data-user-id="{{.ID}}">
+                            {{.Name}}
+                            {{if eq .ID $.CurrentUser.ID}}<span class="badge badge-primary badge-xs">current</span>{{end}}
+                        </a>
+                    </li>
+                    {{end}}
+                    <li class="divider my-1"></li>
+                    <li>
+                        <a id="add-user-btn" class="text-primary">+ Add User</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <dialog id="add-user-modal" class="modal">
+        <div class="modal-box">
+            <h3 class="font-bold text-lg">Add New User</h3>
+            <form id="add-user-form" class="py-4">
+                <input type="text" name="name" placeholder="Enter name" class="input input-bordered w-full" required>
+            </form>
+            <div class="modal-action">
+                <button class="btn btn-ghost" onclick="document.getElementById('add-user-modal').close()">Cancel</button>
+                <button class="btn btn-primary" id="add-user-submit">Add User</button>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+    <main class="container mx-auto px-4 max-w-7xl">
+        <script>
+            // Store selected user IDs for recommendations API
+            window.watchingWithUserIDs = [{{range $i, $id := .SelectedUserIDs}}{{if $i}},{{end}}{{$id}}{{end}}];
+        </script>
+
+        {{if or .LovedMovies .LovedShows}}
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-3">
+                <div class="bg-secondary/20 p-3 rounded-full">
+                    <span class="text-2xl">💡</span>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold text-secondary">Suggestions</h1>
+                    <p class="text-base-content/60 text-sm">Based on what you've watched</p>
+                </div>
+            </div>
+            {{if .OtherUsers}}
+            <div class="flex items-center gap-2">
+                <span class="text-sm text-base-content/60">Watching with:</span>
+                <div class="flex flex-wrap gap-1" id="user-selector">
+                    {{$selectedUsers := .SelectedUsers}}
+                    {{range $user := .OtherUsers}}
+                    <button type="button" class="user-watch-btn badge badge-lg {{range $selectedUsers}}{{if eq .ID $user.ID}}badge-primary{{end}}{{end}} badge-outline hover:badge-primary transition-all" data-user-id="{{$user.ID}}">{{$user.Name}}</button>
+                    {{end}}
+                </div>
+            </div>
+            {{end}}
+        </div>
+
+        <!-- Selection Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
+            {{if .LovedMovies}}
+            <div class="card bg-base-100 shadow-md p-4">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="font-semibold">Movies</span>
+                    <span class="text-xs text-base-content/60" id="movie-count">0 selected</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <div id="movies-grid" class="flex gap-3 pb-2">
+                        {{$userCounts := .UserCounts}}
+                        {{range .LovedMovies}}
+                        <label class="cursor-pointer group relative flex-shrink-0 w-32">
+                            <input type="checkbox" name="movie-items" value="{{.TmdbID}}" data-user-count="{{index $userCounts .TmdbID}}" class="hidden peer" {{if .TmdbID}}{{else}}disabled{{end}}>
+                            <div class="border-4 border-transparent peer-checked:border-green-500 rounded overflow-hidden transition-all hover:opacity-80">
+                                {{if .Poster}}<img src="{{.Poster}}" alt="{{.Title}}" class="w-full aspect-[2/3] object-cover">{{else}}<div class="w-full aspect-[2/3] bg-base-300 flex items-center justify-center text-xs p-1">{{.Title}}</div>{{end}}
+                            </div>
+                            {{if gt (index $userCounts .TmdbID) 1}}<div class="absolute top-0.5 left-0.5 z-10"><span class="badge badge-primary badge-xs">{{index $userCounts .TmdbID}}</span></div>{{end}}
+                        </label>
+                        {{end}}
+                    </div>
+                </div>
+            </div>
+            {{end}}
+
+            {{if .LovedShows}}
+            <div class="card bg-base-100 shadow-md p-4">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="font-semibold">TV Shows</span>
+                    <span class="text-xs text-base-content/60" id="tv-count">0 selected</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <div id="shows-grid" class="flex gap-3 pb-2">
+                        {{$userCounts := .UserCounts}}
+                        {{range .LovedShows}}
+                        <label class="cursor-pointer group relative flex-shrink-0 w-32">
+                            <input type="checkbox" name="tv-items" value="{{.TmdbID}}" data-user-count="{{index $userCounts .TmdbID}}" class="hidden peer" {{if .TmdbID}}{{else}}disabled{{end}}>
+                            <div class="border-4 border-transparent peer-checked:border-green-500 rounded overflow-hidden transition-all hover:opacity-80">
+                                {{if .Poster}}<img src="{{.Poster}}" alt="{{.Title}}" class="w-full aspect-[2/3] object-cover">{{else}}<div class="w-full aspect-[2/3] bg-base-300 flex items-center justify-center text-xs p-1">{{.Title}}</div>{{end}}
+                            </div>
+                            {{if gt (index $userCounts .TmdbID) 1}}<div class="absolute top-0.5 left-0.5 z-10"><span class="badge badge-primary badge-xs">{{index $userCounts .TmdbID}}</span></div>{{end}}
+                        </label>
+                        {{end}}
+                    </div>
+                </div>
+            </div>
+            {{end}}
+        </div>
+
+        <!-- Get All Recommendations Button -->
+        <div class="text-center mb-6">
+            <button id="get-all-recommendations" class="btn btn-primary btn-lg">Get Recommendations</button>
+        </div>
+
+        <!-- Recommendations by Category -->
+        <div id="recommendations-container" class="hidden">
+            <div role="tablist" class="tabs tabs-boxed mb-6 bg-base-100 p-1">
+                <button role="tab" class="tab tab-active" data-category="popular">Popular</button>
+                <button role="tab" class="tab" data-category="newest">Newest</button>
+                <button role="tab" class="tab" data-category="hiddenGems">Hidden Gems</button>
+                <button role="tab" class="tab" data-category="classics">Classics</button>
+            </div>
+
+            <div id="category-popular" class="category-content">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+            </div>
+            <div id="category-newest" class="category-content hidden">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+            </div>
+            <div id="category-hiddenGems" class="category-content hidden">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+            </div>
+            <div id="category-classics" class="category-content hidden">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+            </div>
+        </div>
+
+        <!-- Empty state -->
+        <div id="empty-state" class="text-center py-16 text-base-content/50">
+            <div class="text-6xl mb-4">🎬</div>
+            <p>Click "Get Recommendations" to find something to watch</p>
+        </div>
+        {{else}}
+        <div class="alert alert-info max-w-xl mx-auto">
+            <span>No watched items yet. Mark some movies/shows as watched to get suggestions!</span>
+        </div>
+        {{end}}
+    </main>
+
+<script>
+// Update selection counters
+function updateCounts() {
+    const movieCount = document.querySelectorAll('input[name="movie-items"]:checked').length;
+    const tvCount = document.querySelectorAll('input[name="tv-items"]:checked').length;
+    const movieCountEl = document.getElementById('movie-count');
+    const tvCountEl = document.getElementById('tv-count');
+    if (movieCountEl) movieCountEl.textContent = movieCount + ' selected';
+    if (tvCountEl) tvCountEl.textContent = tvCount + ' selected';
+}
+
+// Update counts when items are selected
+document.querySelectorAll('input[name="movie-items"], input[name="tv-items"]').forEach(cb => {
+    cb.addEventListener('change', updateCounts);
+});
+updateCounts();
+
+function hideEmptyState() {
+    const emptyState = document.getElementById('empty-state');
+    if (emptyState) emptyState.classList.add('hidden');
+}
+
+function renderRecommendations(results) {
+    if (!results || results.length === 0) {
+        return '<div class="col-span-full text-center text-base-content/50 py-8">No recommendations in this category</div>';
+    }
+    return results.map(rec => `
+        <div class="card bg-base-100 shadow-lg">
+            ${rec.poster ? `<figure><img src="${rec.poster}" alt="${rec.title}" class="w-full aspect-[2/3] object-cover"></figure>` : '<figure class="bg-base-300 aspect-[2/3] flex items-center justify-center"><span class="text-4xl">🎬</span></figure>'}
+            <div class="card-body p-3">
+                <h3 class="card-title text-sm">${rec.title}</h3>
+                <div class="flex gap-1 flex-wrap">
+                    <span class="badge badge-sm ${rec.type === 'movie' ? 'badge-primary' : 'badge-secondary'}">${rec.type === 'movie' ? 'Movie' : 'TV'}</span>
+                    ${rec.year ? `<span class="badge badge-ghost badge-sm">${rec.year}</span>` : ''}
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Tab switching
+document.querySelectorAll('[role="tab"]').forEach(tab => {
+    tab.addEventListener('click', function() {
+        // Update tab styles
+        document.querySelectorAll('[role="tab"]').forEach(t => t.classList.remove('tab-active'));
+        this.classList.add('tab-active');
+
+        // Show/hide category content
+        const category = this.dataset.category;
+        document.querySelectorAll('.category-content').forEach(c => c.classList.add('hidden'));
+        document.getElementById('category-' + category).classList.remove('hidden');
+    });
+});
+
+document.getElementById('get-all-recommendations')?.addEventListener('click', async function() {
+    // Get selected movies and TV shows (or all if none selected)
+    let movieItems = document.querySelectorAll('input[name="movie-items"]:checked');
+    let tvItems = document.querySelectorAll('input[name="tv-items"]:checked');
+
+    // If nothing selected, use all
+    if (movieItems.length === 0) {
+        movieItems = document.querySelectorAll('input[name="movie-items"]:not(:disabled)');
+    }
+    if (tvItems.length === 0) {
+        tvItems = document.querySelectorAll('input[name="tv-items"]:not(:disabled)');
+    }
+
+    const totalItems = movieItems.length + tvItems.length;
+    if (totalItems === 0) {
+        alert('No items available');
+        return;
+    }
+    if (totalItems > 50) {
+        alert('Too many items selected. Please select up to 50 total.');
+        return;
+    }
+
+    this.classList.add('loading');
+    hideEmptyState();
+
+    const formData = new FormData();
+    movieItems.forEach(cb => {
+        const userCount = cb.dataset.userCount || '1';
+        formData.append('items', cb.value + ':movie:' + userCount);
+    });
+    tvItems.forEach(cb => {
+        const userCount = cb.dataset.userCount || '1';
+        formData.append('items', cb.value + ':tv:' + userCount);
+    });
+    // Add watching-with user IDs for group exclusion
+    (window.watchingWithUserIDs || []).forEach(id => formData.append('watchingWith', id));
+
+    try {
+        const resp = await fetch('/api/recommendations', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            alert(data.error);
+            this.classList.remove('loading');
+            return;
+        }
+
+        // Render each category
+        const categories = ['popular', 'newest', 'hiddenGems', 'classics'];
+        categories.forEach(cat => {
+            const container = document.querySelector('#category-' + cat + ' .grid');
+            if (container && data.categories) {
+                container.innerHTML = renderRecommendations(data.categories[cat]);
+            }
+        });
+
+        // Update tab counts
+        document.querySelectorAll('[role="tab"]').forEach(tab => {
+            const cat = tab.dataset.category;
+            const count = data.categories && data.categories[cat] ? data.categories[cat].length : 0;
+            tab.textContent = tab.textContent.replace(/ \(\d+\)$/, '') + ` (${count})`;
+        });
+
+        document.getElementById('recommendations-container').classList.remove('hidden');
+    } catch (err) {
+        console.error(err);
+        alert('Failed to get recommendations');
+    }
+
+    this.classList.remove('loading');
+});
+
+// User switching
+document.querySelectorAll('.user-switch-btn').forEach(btn => {
+    btn.addEventListener('click', async function(e) {
+        e.preventDefault();
+        const userId = this.dataset.userId;
+        const formData = new FormData();
+        formData.append('userId', userId);
+
+        await fetch('/users/switch', { method: 'POST', body: formData });
+        window.location.reload();
+    });
+});
+
+// Add user modal
+document.getElementById('add-user-btn')?.addEventListener('click', function(e) {
+    e.preventDefault();
+    document.getElementById('add-user-modal').showModal();
+});
+
+document.getElementById('add-user-submit')?.addEventListener('click', async function() {
+    const form = document.getElementById('add-user-form');
+    const formData = new FormData(form);
+    const name = formData.get('name').trim();
+
+    if (!name) return;
+
+    const resp = await fetch('/users', { method: 'POST', body: formData });
+    if (resp.ok) {
+        window.location.reload();
+    } else {
+        const err = await resp.text();
+        alert(err);
+    }
+});
+
+document.getElementById('add-user-form')?.addEventListener('submit', function(e) {
+    e.preventDefault();
+    document.getElementById('add-user-submit').click();
+});
+
+// User selector for group watching - fetch and update items
+async function updateWatchedItems() {
+    const params = new URLSearchParams();
+    window.watchingWithUserIDs.forEach(id => params.append('with', id));
+
+    try {
+        const resp = await fetch('/api/suggestions/items?' + params.toString());
+        const data = await resp.json();
+
+        // Update movies grid
+        const moviesGrid = document.getElementById('movies-grid');
+        if (moviesGrid && data.movies) {
+            moviesGrid.innerHTML = data.movies.map(m => `
+                <label class="cursor-pointer group relative flex-shrink-0 w-32">
+                    <input type="checkbox" name="movie-items" value="${m.tmdbId}" data-user-count="${m.userCount}" class="hidden peer" ${m.tmdbId ? '' : 'disabled'}>
+                    <div class="border-4 border-transparent peer-checked:border-green-500 rounded overflow-hidden transition-all hover:opacity-80">
+                        ${m.poster ? `<img src="${m.poster}" alt="${m.title}" class="w-full aspect-[2/3] object-cover">` : `<div class="w-full aspect-[2/3] bg-base-300 flex items-center justify-center text-xs p-1">${m.title}</div>`}
+                    </div>
+                                        ${m.userCount > 1 ? `<div class="absolute top-0.5 left-0.5 z-10"><span class="badge badge-primary badge-xs">${m.userCount}</span></div>` : ''}
+                </label>
+            `).join('');
+            // Re-attach change listeners
+            moviesGrid.querySelectorAll('input').forEach(cb => cb.addEventListener('change', updateCounts));
+        }
+
+        // Update shows grid
+        const showsGrid = document.getElementById('shows-grid');
+        if (showsGrid && data.shows) {
+            showsGrid.innerHTML = data.shows.map(s => `
+                <label class="cursor-pointer group relative flex-shrink-0 w-32">
+                    <input type="checkbox" name="tv-items" value="${s.tmdbId}" data-user-count="${s.userCount}" class="hidden peer" ${s.tmdbId ? '' : 'disabled'}>
+                    <div class="border-4 border-transparent peer-checked:border-green-500 rounded overflow-hidden transition-all hover:opacity-80">
+                        ${s.poster ? `<img src="${s.poster}" alt="${s.title}" class="w-full aspect-[2/3] object-cover">` : `<div class="w-full aspect-[2/3] bg-base-300 flex items-center justify-center text-xs p-1">${s.title}</div>`}
+                    </div>
+                                        ${s.userCount > 1 ? `<div class="absolute top-0.5 left-0.5 z-10"><span class="badge badge-primary badge-xs">${s.userCount}</span></div>` : ''}
+                </label>
+            `).join('');
+            // Re-attach change listeners
+            showsGrid.querySelectorAll('input').forEach(cb => cb.addEventListener('change', updateCounts));
+        }
+
+        updateCounts();
+    } catch (err) {
+        console.error('Failed to fetch items:', err);
+    }
+}
+
+document.querySelectorAll('.user-watch-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const userId = this.dataset.userId;
+
+        // Toggle visual state
+        this.classList.toggle('badge-primary');
+
+        // Update the watchingWithUserIDs array
+        const idx = window.watchingWithUserIDs.indexOf(Number(userId));
+        if (idx >= 0) {
+            window.watchingWithUserIDs.splice(idx, 1);
+        } else {
+            window.watchingWithUserIDs.push(Number(userId));
+        }
+
+        // Fetch and update the watched items
+        updateWatchedItems();
+    });
+});
+</script>
+</body>
+</html>
