@@ -15,7 +15,7 @@ A personal movie and TV show tracking app with smart recommendations.
 
 - **Backend:** Go with Chi router
 - **Database:** SQLite
-- **Frontend:** HTML templates, Tailwind CSS, DaisyUI
+- **Frontend:** HTML templates, Tailwind CSS, DaisyUI (Claude-generated)
 - **APIs:** TMDB (search, recommendations), OMDB (ratings)
 
 ## Running Locally
@@ -32,10 +32,42 @@ A personal movie and TV show tracking app with smart recommendations.
 
 ## Recommendation Algorithm
 
-The recommendation engine uses multiple signals:
-- Similar titles from TMDB
-- TMDB's recommendation API
-- Keyword matching across your watched items
-- Shared taste scoring (items watched by multiple users get weighted higher)
+### Signals
 
-Results are categorized into: Popular, Newest, Hidden Gems, and Classics.
+The engine combines three data sources from TMDB for each watched item:
+
+1. **Similar titles** - Movies/shows with similar themes, genres, and style
+2. **TMDB recommendations** - Collaborative filtering based on user behavior
+3. **Keyword matching** - Boosts candidates that share keywords appearing in 2+ watched items
+
+### Scoring
+
+Each candidate accumulates points:
+- +1 for appearing in a similar titles list
+- +1 for appearing in a recommendations list
+- +1 for each shared keyword (if that keyword appears in 2+ watched items)
+
+Items need a minimum score of 2 to be included. Final ranking multiplies the score by TMDB popularity.
+
+### Categories
+
+Results are sorted into four buckets:
+
+| Category | Criteria |
+|----------|----------|
+| **Popular** | TMDB popularity >= 30 |
+| **Newest** | Released in last 2 years |
+| **Hidden Gems** | Popularity < 30, but score >= 2 |
+| **Classics** | 15+ years old with popularity > 10 |
+
+### Group Mode
+
+When using "Watching with" to get recommendations for multiple users:
+- Items are weighted by how many users watched them (shared favorites score higher)
+- Anything already on anyone's watchlist or watched list is excluded
+
+### Performance
+
+- Concurrent API calls with goroutines
+- 1-hour TTL cache for TMDB responses
+- Semaphore limits parallel keyword fetches to 20
