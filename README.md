@@ -1,6 +1,6 @@
 # Watchlist
 
-A personal movie and TV show tracking app with smart recommendations.
+A personal movie and TV show tracking app with smart recommendations. UI generated with [Claude Code](https://claude.ai/code).
 
 ## Features
 
@@ -15,7 +15,7 @@ A personal movie and TV show tracking app with smart recommendations.
 
 - **Backend:** Go with Chi router
 - **Database:** SQLite
-- **Frontend:** HTML templates, Tailwind CSS, DaisyUI (Claude-generated)
+- **Frontend:** HTML templates, Tailwind CSS, DaisyUI
 - **APIs:** TMDB (search, recommendations), OMDB (ratings)
 
 ## Running Locally
